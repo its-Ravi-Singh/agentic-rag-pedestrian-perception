@@ -51,15 +51,20 @@ def sync_gpu(dev):
         torch.cuda.synchronize()
 
 def do_adapters(bank, img_tensors, adp_names):
-    # nested with looks less weird than , 
+    # nested with looks less weird than ,
+    sync_gpu(bank.device)
+    start_t = time.time()
     with torch.no_grad():
         with bank.model.disable_adapter():
             # get base features for router later
             feats = bank.model(pixel_values=img_tensors).logits
-            
+    sync_gpu(bank.device)
+
     p_dict = {}
     time_dict = {}
-    
+    # router needs this pass too so time it like the adapters
+    time_dict["cls"] = ((time.time() - start_t) * 1000) / len(img_tensors)
+
     for adp in adp_names:
         sync_gpu(bank.device)
         start_t = time.time()
@@ -100,6 +105,10 @@ def main(split_name, stride_val, max_vid, out_dir):
         
     my_bank = AdapterBank()
 
+    # warm up gpu once so the first frame times are not way too big
+    dummy = my_bank.preprocess([np.zeros((224, 224, 3), dtype=np.uint8)])
+    do_adapters(my_bank, dummy, p_behave + s_context)
+
     ped_m = []
     scene_m = []
     
@@ -112,6 +121,7 @@ def main(split_name, stride_val, max_vid, out_dir):
         
     s_arrays = {}
     s_arrays['cls'] = []
+    s_arrays['ms_cls'] = []
     for n in s_context:
         s_arrays["p_" + n] = []
         s_arrays["ms_" + n] = []
@@ -157,6 +167,7 @@ def main(split_name, stride_val, max_vid, out_dir):
                     
                 scene_m.append(s_meta_row)
                 s_arrays["cls"].append(cls_out)
+                s_arrays["ms_cls"].append([t_out["cls"]])
                 
                 for sc in s_context:
                     s_arrays["p_" + sc].append(p_out[sc])
