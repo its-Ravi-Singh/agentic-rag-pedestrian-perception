@@ -10,4 +10,6 @@ seaborn
 matplotlib
 tqdm
 pyyaml
+pillow
 opencv-python
+pytest
