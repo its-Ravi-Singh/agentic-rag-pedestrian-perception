@@ -91,7 +91,7 @@ class Agent:
                     actions.append(f"extra {n} x{int(redo.sum())}")
         return unsure, reason.strip().rstrip(";"), actions, ms
 
-    def run(self, frames, keep_log=False, collect=False, expert=None):
+    def run(self, frames, keep_log=False, collect=False, expert=None, on_frame=None):
         # expert: if given, the router training labels come from it instead of
         # from the policy we are following (this is the dagger part)
         preds = {n: [] for n in ALL}
@@ -139,6 +139,9 @@ class Agent:
                 preds[n].append(out.argmax(axis=1) if len(out) else np.zeros(0, dtype=int))
                 ys[n].append(f["y"][n])
             state["first"] = False
+            # lets the demo script see everything the agent did on this frame
+            if on_frame is not None:
+                on_frame(f, done, first_mask, sorted(fired), esc, reason, actions, total)
 
             fired_n.append(len(fired))
             ms_list.append(total)
