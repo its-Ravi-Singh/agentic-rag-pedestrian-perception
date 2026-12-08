@@ -35,7 +35,7 @@ def frame_road(rows):
 
 
 def do_video(job):
-    v_id, v_df, split_name, out_dir = job
+    v_id, v_df, split_name, out_dir, pad, peds_only = job
     cv2.setNumThreads(1)
     f_dict = {}
     for f_id, f_data in v_df.groupby("frame_id"):
@@ -58,8 +58,9 @@ def do_video(job):
 
             # whole frame for scene adapters
             f_path = split_name + "/" + v_id + "/f_" + str(f_num) + ".jpg"
-            small = cv2.resize(frame, (224, 224), interpolation=cv2.INTER_AREA)
-            cv2.imwrite(str(out_dir / f_path), small, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            if not peds_only:
+                small = cv2.resize(frame, (224, 224), interpolation=cv2.INTER_AREA)
+                cv2.imwrite(str(out_dir / f_path), small, [cv2.IMWRITE_JPEG_QUALITY, 92])
             first = rows.iloc[0]
             frame_rows.append({
                 "video_id": v_id, "frame_id": f_num, "path": f_path, "num_peds": len(rows),
@@ -69,7 +70,7 @@ def do_video(job):
 
             # one crop per box for behaviour adapters
             for _, r in rows.iterrows():
-                x1, y1, x2, y2 = pad_box((r.bbox_xtl, r.bbox_ytl, r.bbox_xbr, r.bbox_ybr), w, h)
+                x1, y1, x2, y2 = pad_box((r.bbox_xtl, r.bbox_ytl, r.bbox_xbr, r.bbox_ybr), w, h, pad)
                 if x2 <= x1 or y2 <= y1:
                     continue
                 crop = cv2.resize(frame[y1:y2, x1:x2], (224, 224), interpolation=cv2.INTER_AREA)
@@ -96,6 +97,9 @@ if __name__ == "__main__":
     ap.add_argument("--eval-stride", type=int, default=5)
     ap.add_argument("--max-videos", type=int, default=None)
     ap.add_argument("--workers", type=int, default=8)
+    # bigger pad shows the road around the ped, might help cross
+    ap.add_argument("--pad", type=float, default=0.05)
+    ap.add_argument("--peds-only", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "Generated_Data" / "crops"))
     args = ap.parse_args()
 
@@ -113,7 +117,7 @@ if __name__ == "__main__":
 
         jobs = []
         for v_id in all_vids:
-            jobs.append((v_id, s_df[s_df.video_id == v_id], split_name, out_dir))
+            jobs.append((v_id, s_df[s_df.video_id == v_id], split_name, out_dir, args.pad, args.peds_only))
 
         ped_all = []
         frame_all = []

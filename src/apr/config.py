@@ -11,9 +11,9 @@ def load_yaml(name):
         return yaml.safe_load(f)
 
 
-def load_adapters(group):
+def load_adapters(group, name="adapters.yaml"):
     """Return {attribute: {"path": Path, "label2id": {...}, "id2label": {...}}} for one group."""
-    cfg = load_yaml("adapters.yaml")
+    cfg = load_yaml(name)
     out = {}
     for attr, rel in cfg[group].items():
         path = ROOT / rel

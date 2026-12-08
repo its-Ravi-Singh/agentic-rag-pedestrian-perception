@@ -8,13 +8,13 @@ from apr.config import load_adapters, load_yaml
 from apr.utils import get_device
 
 class AdapterBank:
-    def __init__(self, groups=["pedestrian_behavior", "scene_context"], device=None):
+    def __init__(self, groups=["pedestrian_behavior", "scene_context"], device=None, config="adapters.yaml"):
         if device is None:
             self.device = get_device()
         else:
             self.device = device
-            
-        cfg_yaml = load_yaml("adapters.yaml")
+        # config lets us load the finetuned adapters instead
+        cfg_yaml = load_yaml(config)
         base_mdl = cfg_yaml['base_model']
         
         self.processor = AutoImageProcessor.from_pretrained(base_mdl)
@@ -25,7 +25,7 @@ class AdapterBank:
 
         self.all_adapters = {}
         for g in groups:
-            res = load_adapters(g)
+            res = load_adapters(g, config)
             for k, v in res.items():
                 self.all_adapters[k] = v
 

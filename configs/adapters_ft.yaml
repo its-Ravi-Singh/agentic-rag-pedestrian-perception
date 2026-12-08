@@ -1,0 +1,21 @@
+base_model: google/vit-base-patch16-224-in21k
+yolo: Best_Model_Configs/yolo_best_model.pt
+pedestrian_behavior:
+  action: Generated_Data/models/finetuned/action
+  look: Generated_Data/models/ft_lr2e-4/look
+  cross: Generated_Data/models/ft_ctx/cross
+  occlusion: Generated_Data/models/ft_ctx/occlusion
+scene_context:
+  ped_density: Generated_Data/models/finetuned/ped_density
+  weather: Generated_Data/models/finetuned/weather
+  time_of_day: Generated_Data/models/finetuned/time_of_day
+  road_presence: Generated_Data/models/finetuned/road_presence
+crops:
+  action: Generated_Data/crops
+  look: Generated_Data/crops
+  cross: Generated_Data/crops_ctx
+  occlusion: Generated_Data/crops_ctx
+  ped_density: Generated_Data/crops
+  weather: Generated_Data/crops
+  time_of_day: Generated_Data/crops
+  road_presence: Generated_Data/crops

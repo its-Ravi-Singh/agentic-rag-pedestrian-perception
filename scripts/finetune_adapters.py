@@ -10,7 +10,7 @@ from peft import LoraConfig, get_peft_model
 from PIL import Image
 from sklearn.metrics import f1_score
 from torchvision import transforms
-from transformers import ViTForImageClassification, get_cosine_schedule_with_warmup
+from transformers import AutoImageProcessor, ViTForImageClassification, get_cosine_schedule_with_warmup
 
 from apr.config import ROOT, load_adapters, load_yaml
 from apr.perception.backbone import AdapterBank
@@ -142,6 +142,9 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--max-rows", type=int, default=None)
     ap.add_argument("--out", default=str(ROOT / "Generated_Data" / "models" / "finetuned"))
+    # tag keeps results of different runs apart
+    ap.add_argument("--tag", default="")
+    ap.add_argument("--no-old", action="store_true")
     args = ap.parse_args()
 
     data_dir = Path(args.data)
@@ -154,9 +157,12 @@ if __name__ == "__main__":
     old_info = load_adapters("pedestrian_behavior")
     old_info.update(load_adapters("scene_context"))
     # old adapters only for comparison on the same test crops
-    old_bank = AdapterBank(device=device)
-    mean = old_bank.processor.image_mean
-    std = old_bank.processor.image_std
+    old_bank = None
+    if not args.no_old:
+        old_bank = AdapterBank(device=device)
+    proc = AutoImageProcessor.from_pretrained(base_name)
+    mean = proc.image_mean
+    std = proc.image_std
     print("device", device, flush=True)
 
     all_rows = []
@@ -223,12 +229,19 @@ if __name__ == "__main__":
         model.save_pretrained(out_dir / attr)
         with open(out_dir / attr / "mappings.json", "w") as f:
             json.dump({"label2id": label2id, "id2label": {str(i): l for l, i in label2id.items()}}, f, indent=2)
+        with open(out_dir / attr / "train_info.json", "w") as f:
+            json.dump({"data": str(data_dir), "lr": args.lr, "epochs": epochs, "rank": args.rank, "best_val": best_val}, f, indent=2)
 
         new_va = predict(model, va_load, device)
         new_te = predict(model, te_load, device)
-        old_va = predict(None, va_load, device, old_bank, attr)
-        old_te = predict(None, te_load, device, old_bank, attr)
-        np.savez_compressed(res_dir / ("ft_probs_" + attr + ".npz"), val=new_va, test=new_te, old_val=old_va, old_test=old_te)
+        if old_bank is not None:
+            old_va = predict(None, va_load, device, old_bank, attr)
+            old_te = predict(None, te_load, device, old_bank, attr)
+        else:
+            # no old adapter run, just reuse new so the code below still works
+            old_va = new_va
+            old_te = new_te
+        np.savez_compressed(res_dir / ("ft_probs_" + attr + args.tag + ".npz"), val=new_va, test=new_te, old_val=old_va, old_test=old_te)
 
         fva = va_df.frame_id.values
         fte = te_df.frame_id.values
@@ -241,7 +254,11 @@ if __name__ == "__main__":
             "new_memory_mode": new_mode, "new_with_memory": round(acc(new_mem, yte), 3),
             "new_macro_f1": round(float(f1_score(yte, new_mem.argmax(1), average="macro")), 3),
             "minutes": round((time.time() - t0) / 60, 1),
+            "model_dir": str(out_dir / attr), "data_dir": str(data_dir), "lr": args.lr, "epochs": epochs,
         }
+        if old_bank is None:
+            row["old_test_acc"] = np.nan
+            row["old_with_memory"] = np.nan
         # density label is just the box count, so the count tool is the fair upper bound
         if attr == "ped_density":
             cnt = te_df.num_peds.values
@@ -256,7 +273,7 @@ if __name__ == "__main__":
             row["count_tool_acc"] = round(float((np.array(rule) == yte).mean()), 3)
         all_rows.append(row)
         print(row, flush=True)
-        pd.DataFrame(all_rows).to_csv(res_dir / "finetune_results.csv", index=False)
+        pd.DataFrame(all_rows).to_csv(res_dir / ("finetune_results" + args.tag + ".csv"), index=False)
 
         del model, opt
         if device.type == "cuda":
@@ -266,4 +283,4 @@ if __name__ == "__main__":
     df["old_error_%"] = (100 * (1 - df.old_test_acc)).round(1)
     df["new_error_%"] = (100 * (1 - df.new_with_memory)).round(1)
     print(df.to_string(index=False))
-    print("saved", res_dir / "finetune_results.csv")
+    print("saved", res_dir / ("finetune_results" + args.tag + ".csv"))
